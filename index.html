@@ -413,8 +413,8 @@
 
   <!-- player -->
   <div class="player" id="player">
-    <!-- This is a Base64 SVG placeholder that mimics the cover so it shows in sandboxes -->
-    <img class="cover" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect width='40' height='40' fill='%23000'/><rect x='20' width='20' height='40' fill='%23cc0000'/><circle cx='10' cy='20' r='3' fill='%23fff' opacity='0.5'/><path d='M0 0 L40 40 M40 0 L0 40' stroke='%23fff' stroke-width='1' opacity='0.1'/></svg>" alt="" />
+    <!-- THIS IS THE FIXED LINE -->
+    <img class="cover" src="cover.jpg" alt="" />
     <div class="meta">
       <div class="song">7 eleven</div>
       <div class="artist">bladee</div>
@@ -532,7 +532,6 @@
   const audio = $('audio');
   audio.volume = 0.5;
 
-  // Hides player if music.mp3 is missing in sandbox
   audio.addEventListener('error', () => {
     $('player').style.display = 'none';
     $('lyrics').style.display = 'none';
