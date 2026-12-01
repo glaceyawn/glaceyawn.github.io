@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>tabby</title>
+  <link rel="icon" href="avatar.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --online:  #3ba55d;
+      --idle:    #faa61a;
+      --dnd:     #ed4245;
+      --offline: #55555c;
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; }
+
+    body {
+      background: #0b0b0c;
+      color: #f2f2f4;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    /* blurred, darkened copy of the profile picture as the backdrop */
+    .backdrop {
+      position: fixed;
+      inset: -15%;
+      z-index: 0;
+      background: #111 url('avatar.png') center / cover no-repeat;
+      filter: blur(70px) grayscale(0.85) brightness(0.2) contrast(1.25);
+      transform: scale(1.25);
+      animation: sway 40s ease-in-out infinite alternate;
+    }
+    @keyframes sway {
+      from { transform: scale(1.25) translate(0, 0); }
+      to   { transform: scale(1.4)  translate(-2%, 1.5%); }
+    }
+
+    .aurora {
+      position: fixed;
+      inset: -20%;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 25% 30%, rgba(214,204,255,0.07), transparent 48%),
+        radial-gradient(circle at 75% 70%, rgba(224,216,255,0.05), transparent 50%);
+      filter: blur(30px);
+      animation: aurora 28s ease-in-out infinite alternate;
+    }
+    @keyframes aurora {
+      from { transform: translate(0, 0) rotate(0deg) scale(1); }
+      to   { transform: translate(3%, -2%) rotate(6deg) scale(1.1); }
+    }
+
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      background: radial-gradient(ellipse at center, transparent 30%, rgba(0,0,0,0.55) 100%);
+      pointer-events: none;
+    }
+
+    #specks { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+
+    main {
+      position: relative;
+      z-index: 4;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 24px 120px;
+      opacity: 0;
+      transition: opacity 1.1s ease;
+    }
+    body.ready main { opacity: 1; }
+
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .pfp { position: relative; flex-shrink: 0; }
+
+    .pfp img {
+      width: 54px;
+      height: 54px;
+      border-radius: 11px;
+      object-fit: cover;
+      display: block;
+      background: #fff;
+      box-shadow: 0 6px 26px rgba(0,0,0,0.5), 0 0 36px rgba(210,200,255,0.06);
+    }
+
+    .dot {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--offline);
+      border: 2.5px solid #0e0e10;
+      transition: background 0.5s;
+    }
+    [data-status="online"] .dot { background: var(--online); }
+    [data-status="idle"]   .dot { background: var(--idle); }
+    [data-status="dnd"]    .dot { background: var(--dnd); }
+
+    .name {
+      font-size: 2.6rem;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      padding-bottom: 2px;
+      background: linear-gradient(120deg, #ffffff 30%, #e7e1ff 100%);
+      -webkit-background-clip: text;
+              background-clip: text;
+      -webkit-text-fill-color: transparent;
+              color: transparent;
+    }
+
+    .handle {
+      margin-top: 6px;
+      font-size: 0.68rem;
+      font-weight: 400;
+      color: rgba(225,220,245,0.5);
+      letter-spacing: 0.01em;
+    }
+
+    .below {
+      margin-top: 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .presence {
+      min-height: 15px;
+      font-size: 0.68rem;
+      font-weight: 400;
+      color: rgba(255,255,255,0.4);
+      max-width: 88vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ───────── icon links ───────── */
+    .icons { display: flex; align-items: center; gap: 22px; }
+    .ico {
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      color: rgba(255,255,255,0.48);
+      transition: color 0.2s, transform 0.2s;
+    }
+    .ico svg { width: 20px; height: 20px; fill: currentColor; display: block; }
+    .ico:hover { color: #fff; transform: translateY(-1px); }
+
+    .hide { display: none !important; }
+
+    /* ───────── player ───────── */
+    .player {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 5;
+      width: min(92vw, 340px);
+      transform: translate(-50%, 12px);
+      opacity: 0;
+      transition: opacity 1s ease 0.3s, transform 1s ease 0.3s;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: rgba(18,18,22,0.55);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 14px 40px rgba(0,0,0,0.45);
+      pointer-events: none;
+    }
+    body.entered .player { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+
+    .cover {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: #1a1a1e;
+    }
+
+    .meta { flex: 1; min-width: 0; }
+    .song {
+      font-size: 0.74rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .artist { font-size: 0.64rem; font-weight: 300; color: rgba(255,255,255,0.5); margin-top: 1px; }
+
+    .timeline { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+    .time { font-size: 0.55rem; font-weight: 400; color: rgba(255,255,255,0.35); width: 24px; font-variant-numeric: tabular-nums; }
+    .time.end { text-align: right; }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+      outline: none;
+      width: 100%;
+      margin: 0;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(to right, #f2f2f4 var(--p, 0%), rgba(255,255,255,0.13) var(--p, 0%));
+    }
+    input[type=range]::-moz-range-track { height: 2px; border-radius: 2px; background: rgba(255,255,255,0.13); }
+    input[type=range]::-moz-range-progress { height: 2px; border-radius: 2px; background: #f2f2f4; }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 0; height: 0;
+      margin-top: -3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: width 0.12s, height 0.12s;
+    }
+    .timeline:hover input[type=range]::-webkit-slider-thumb,
+    .vol:hover input[type=range]::-webkit-slider-thumb { width: 8px; height: 8px; }
+    input[type=range]::-moz-range-thumb { width: 0; height: 0; border: none; background: #fff; }
+    .timeline:hover input[type=range]::-moz-range-thumb,
+    .vol:hover input[type=range]::-moz-range-thumb { width: 8px; height: 8px; }
+
+    .controls { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+    .btn {
+      background: none;
+      border: none;
+      color: rgba(255,255,255,0.5);
+      cursor: pointer;
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      transition: color 0.15s;
+    }
+    .btn:hover, .btn.active { color: #fff; }
+    .btn svg { width: 14px; height: 14px; fill: currentColor; display: block; }
+
+    .btn.play { width: 32px; height: 32px; background: #f2f2f4; color: #0b0b0d; margin-right: 2px; }
+    .btn.play:hover { background: #fff; color: #000; }
+    .btn.play svg { width: 12px; height: 12px; }
+
+    .vol { display: flex; align-items: center; }
+    .vol input { width: 0; opacity: 0; transition: width 0.25s ease, opacity 0.2s ease; }
+    .vol:hover input, .vol:focus-within input { width: 48px; opacity: 1; margin: 0 4px 0 2px; }
+
+    /* ───────── lyrics ───────── */
+    .lyrics {
+      position: fixed;
+      left: 50%;
+      bottom: 104px;
+      z-index: 5;
+      width: min(92vw, 340px);
+      height: 136px;
+      transform: translate(-50%, 8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      background: rgba(18,18,22,0.45);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 14px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      overflow: hidden;
+    }
+    .lyrics.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+
+    .vp {
+      position: absolute;
+      inset: 0;
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 70%, transparent 100%);
+              mask-image: linear-gradient(to bottom, transparent 0%, #000 30%, #000 70%, transparent 100%);
+    }
+    .lines {
+      position: absolute;
+      left: 0; right: 0; top: 0;
+      padding: 0 18px;
+      transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1);
+    }
+    .line {
+      padding: 5px 0;
+      font-size: 0.8rem;
+      line-height: 1.35;
+      text-align: center;
+      color: rgba(255,255,255,0.26);
+      cursor: pointer;
+      transition: color 0.3s, transform 0.3s;
+    }
+    .line:hover { color: rgba(255,255,255,0.5); }
+    .line.on { color: #fff; transform: scale(1.04); }
+
+    /* ───────── enter overlay ───────── */
+    #enter {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: grid;
+      place-items: center;
+      background: rgba(8,8,10,0.5);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      cursor: pointer;
+      border: 0;
+      font: inherit;
+      color: inherit;
+      padding: 0;
+      transition: opacity 0.7s ease;
+    }
+    #enter.gone { opacity: 0; pointer-events: none; }
+    #enter span {
+      font-size: 0.8rem;
+      font-weight: 300;
+      letter-spacing: 0.1em;
+      color: rgba(255,255,255,0.6);
+      animation: breathe 2.6s ease-in-out infinite;
+      user-select: none;
+    }
+    @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    @media (max-width: 420px) {
+      .name { font-size: 2.2rem; }
+      .pfp img { width: 48px; height: 48px; }
+    }
+
+    @media (hover: none) {
+      .vol input { width: 48px; opacity: 1; margin: 0 4px 0 2px; }
+    }
+
+    @media (max-height: 540px) {
+      main { padding-bottom: 88px; }
+      .lyrics { display: none; }
+      .name { font-size: 1.9rem; }
+      .pfp img { width: 42px; height: 42px; }
+      .below { margin-top: 12px; gap: 8px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .backdrop, .aurora { animation: none; }
+      #specks { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="backdrop" id="backdrop"></div>
+  <div class="aurora"></div>
+  <div class="vignette"></div>
+  <canvas id="specks"></canvas>
+
+  <main>
+    <div class="head" id="head" data-status="offline">
+      <div class="pfp">
+        <img id="avatar" src="avatar.png" alt="" />
+        <div class="dot"></div>
+      </div>
+      <div>
+        <div class="name" id="name">tabby</div>
+        <div class="handle" id="handle">@tabby</div>
+      </div>
+    </div>
+
+    <div class="below">
+      <div class="presence" id="presence" aria-live="polite"></div>
+      <nav class="icons">
+        <a class="ico" href="https://www.youtube.com/@music90873" target="_blank" rel="noopener" aria-label="youtube" title="youtube">
+          <svg viewBox="0 0 24 24"><path d="M23.2 7.3a2.9 2.9 0 0 0-2-2C19.4 4.8 12 4.8 12 4.8s-7.4 0-9.2.5a2.9 2.9 0 0 0-2 2C.3 9.1.3 12 .3 12s0 2.9.5 4.7a2.9 2.9 0 0 0 2 2c1.8.5 9.2.5 9.2.5s7.4 0 9.2-.5a2.9 2.9 0 0 0 2-2c.5-1.8.5-4.7.5-4.7s0-2.9-.5-4.7zM9.6 15.5v-7l6.2 3.5-6.2 3.5z"/></svg>
+        </a>
+        <a class="ico" href="https://www.roblox.com/users/6089672134/profile" target="_blank" rel="noopener" aria-label="roblox" title="roblox">
+          <svg viewBox="0 0 24 24">
+            <defs><mask id="rbx"><rect width="24" height="24" fill="#fff"/><rect x="9.6" y="9.6" width="4.8" height="4.8" fill="#000" transform="rotate(15 12 12)"/></mask></defs>
+            <rect x="3.6" y="3.6" width="16.8" height="16.8" rx="1.6" mask="url(#rbx)" transform="rotate(15 12 12)"/>
+          </svg>
+        </a>
+      </nav>
+    </div>
+  </main>
+
+  <button id="enter" type="button"><span>click 2 entr! :3</span></button>
+
+  <!-- lyrics -->
+  <div class="lyrics" id="lyrics">
+    <div class="vp"><div class="lines" id="lines"></div></div>
+  </div>
+
+  <!-- player -->
+  <div class="player" id="player">
+    <!-- This is a Base64 SVG placeholder that mimics the cover so it shows in sandboxes -->
+    <img class="cover" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'><rect width='40' height='40' fill='%23000'/><rect x='20' width='20' height='40' fill='%23cc0000'/><circle cx='10' cy='20' r='3' fill='%23fff' opacity='0.5'/><path d='M0 0 L40 40 M40 0 L0 40' stroke='%23fff' stroke-width='1' opacity='0.1'/></svg>" alt="" />
+    <div class="meta">
+      <div class="song">7 eleven</div>
+      <div class="artist">bladee</div>
+      <div class="timeline">
+        <span class="time" id="cur">0:00</span>
+        <input type="range" id="seek" min="0" max="1000" value="0" aria-label="seek" />
+        <span class="time end" id="dur">0:00</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="lyr-btn" aria-label="lyrics" title="lyrics">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>
+      </button>
+      <button class="btn play" id="play" aria-label="play / pause">
+        <svg id="ico-play" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>
+        <svg id="ico-pause" class="hide" viewBox="0 0 24 24"><path d="M7 4h3.5v16H7zM13.5 4H17v16h-3.5z"/></svg>
+      </button>
+      <div class="vol">
+        <input type="range" id="vol" min="0" max="100" value="50" aria-label="volume" />
+        <button class="btn" id="mute" aria-label="mute / unmute">
+          <svg id="ico-vol" viewBox="0 0 24 24"><path d="M3 9.5v5h4l5 4.5v-14L7 9.5H3zm13.5 2.5a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>
+          <svg id="ico-mute" class="hide" viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <audio id="audio" src="music.mp3" preload="auto" loop></audio>
+
+<noscript>
+  <style>main{opacity:1 !important} #enter{display:none !important}</style>
+</noscript>
+
+<script>
+  const DISCORD_ID = '1483326986570039518';
+  const $ = id => document.getElementById(id);
+
+  let revealed = false;
+  const reveal = () => { if (!revealed) { revealed = true; document.body.classList.add('ready'); } };
+  setTimeout(reveal, 2500);   
+
+  addEventListener('error', () => { document.body.classList.add('ready', 'entered'); });
+
+  /* discord via lanyard */
+  async function sync() {
+    try {
+      const res  = await fetch(`https://api.lanyard.rest/v1/users/${DISCORD_ID}`);
+      const json = await res.json();
+      if (!json.success) return reveal();
+      const d = json.data, u = d.discord_user || {};
+
+      const shown = u.global_name || u.username || 'tabby';
+      $('name').textContent   = shown;
+      $('handle').textContent = '@' + (u.username || 'tabby');
+      document.title = shown;
+
+      if (u.avatar) {
+        const ext = u.avatar.startsWith('a_') ? 'gif' : 'png';
+        const url = `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${ext}?size=256`;
+        const pre = new Image();
+        pre.onload = () => {
+          $('avatar').src = url;
+          $('backdrop').style.backgroundImage = `url('${url}')`;
+          const icon = document.querySelector('link[rel=icon]');
+          if (icon) icon.href = url;
+          reveal();
+        };
+        pre.src = url;
+      }
+
+      $('head').dataset.status = d.discord_status || 'offline';
+
+      let act = '';
+      if (d.listening_to_spotify && d.spotify) {
+        act = `♪ ${d.spotify.song} — ${d.spotify.artist}`;
+      } else {
+        const acts   = d.activities || [];
+        const game   = acts.find(a => a.type === 0);
+        const custom = acts.find(a => a.type === 4);
+        if (game)                        act = `playing ${game.name}`;
+        else if (custom && custom.state) act = custom.state;
+      }
+      $('presence').textContent = act;
+    } catch (_) { }
+    reveal();
+  }
+  sync();
+  setInterval(sync, 20000);
+
+  /* tiny drifting specks */
+  const cv = $('specks'), cx = cv.getContext('2d');
+  let W, H, specks;
+  const size = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; };
+  const make = () => ({ x: Math.random()*W, y: Math.random()*H, r: Math.random()*0.9 + 0.3,
+                        vx: Math.random()*0.05 - 0.025, vy: -(Math.random()*0.06 + 0.01), a: Math.random()*0.35 + 0.1 });
+  function loop() {
+    cx.clearRect(0, 0, W, H);
+    for (const s of specks) {
+      cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, 6.2832);
+      cx.fillStyle = `rgba(255,255,255,${s.a})`; cx.fill();
+      s.x += s.vx; s.y += s.vy;
+      if (s.y < -3) { s.y = H + 3; s.x = Math.random()*W; }
+      if (s.x < -3) s.x = W + 3; else if (s.x > W + 3) s.x = -3;
+    }
+    requestAnimationFrame(loop);
+  }
+  addEventListener('resize', size);
+  size();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    specks = Array.from({ length: 55 }, make);
+    loop();
+  }
+
+  /* ─────────── music player ─────────── */
+  const audio = $('audio');
+  audio.volume = 0.5;
+
+  // Hides player if music.mp3 is missing in sandbox
+  audio.addEventListener('error', () => {
+    $('player').style.display = 'none';
+    $('lyrics').style.display = 'none';
+  });
+
+  const fmt = t => {
+    if (!isFinite(t)) return '0:00';
+    return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  };
+  const fill = (el, pct) => el.style.setProperty('--p', pct + '%');
+
+  const seek = $('seek'), vol = $('vol');
+  let scrubbing = false;
+  fill(vol, 50);
+
+  audio.addEventListener('loadedmetadata', () => { $('dur').textContent = fmt(audio.duration); });
+  audio.addEventListener('timeupdate', () => {
+    if (!audio.duration) return;
+    if (!scrubbing) {
+      const p = audio.currentTime / audio.duration;
+      seek.value = p * 1000;
+      fill(seek, p * 100);
+      $('cur').textContent = fmt(audio.currentTime);
+    }
+    syncLyrics();
+  });
+  seek.addEventListener('input', () => {
+    scrubbing = true;
+    fill(seek, seek.value / 10);
+    $('cur').textContent = fmt((seek.value / 1000) * (audio.duration || 0));
+  });
+  seek.addEventListener('change', () => {
+    if (audio.duration) audio.currentTime = (seek.value / 1000) * audio.duration;
+    scrubbing = false;
+    syncLyrics();
+  });
+
+  const showPlaying = on => {
+    $('ico-play').classList.toggle('hide', on);
+    $('ico-pause').classList.toggle('hide', !on);
+  };
+  audio.addEventListener('play',  () => showPlaying(true));
+  audio.addEventListener('pause', () => showPlaying(false));
+  $('play').addEventListener('click', () => { audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
+
+  const showMuted = m => {
+    $('ico-vol').classList.toggle('hide', m);
+    $('ico-mute').classList.toggle('hide', !m);
+  };
+  $('mute').addEventListener('click', () => { audio.muted = !audio.muted; showMuted(audio.muted || audio.volume === 0); });
+  vol.addEventListener('input', () => {
+    audio.volume = vol.value / 100;
+    audio.muted  = audio.volume === 0;
+    fill(vol, vol.value);
+    showMuted(audio.muted);
+  });
+
+  /* ─────────── lyrics ─────────── */
+  const LRC = `
+[00:32.27]When I'm coming home, they call me Vännen
+[00:36.36]Waiting for forever for my weapon
+[00:40.83]Waiting for my best friend outside 7-Eleven
+[00:45.34]Sometimes I just wanna go to heaven
+[00:49.94]When I'm coming home, they call me Vännen
+[00:54.42]Some people, I wanna just forget them
+[00:59.17]They wanna get close, I never let them
+[01:03.68]Running through the money, gotta get them
+[01:08.10]Gotta get away within a second
+[01:12.35]Don't talk to me like you're not basic
+[01:16.71]Know your place bitch, Gucci on my face, bitch
+[01:21.37]Hundred Ks, six runners, I go racing
+[01:26.06]Going crazy, pull up in Mercedes
+[01:30.67]I can't take this, smoking on the daily
+[01:35.27]Call me maybe, hit me on my FB
+[01:39.63]I am SG, when you feel press me
+[01:44.10]Don't address me, please learn how to dress, please
+[01:49.23]Waiting for forever for my weapon
+[01:53.90]Waiting for my best friend outside 7-Eleven
+[01:58.52]Sometimes I just wanna go to heaven
+[02:03.03]When I'm coming home, they call me Vännen
+[02:07.74]Some people, I wanna just forget them
+[02:12.25]They wanna get close, I never let them
+[02:16.81]Running through the money, gotta get them
+[02:21.46]Gotta get away within a second
+[02:26.19]
+`;
+
+  const lyrics = LRC.split('\n').map(l => {
+    const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/);
+    return m ? { t: +m[1] * 60 + parseFloat(m[2]), text: m[3].trim() } : null;
+  }).filter(Boolean);
+  if (!lyrics.length || lyrics[0].t > 0) lyrics.unshift({ t: 0, text: '' });
+
+  const box = $('lines'), panel = $('lyrics');
+  const els = lyrics.map(l => {
+    const d = document.createElement('div');
+    d.className = 'line';
+    d.textContent = l.text || '♪';
+    d.addEventListener('click', () => { audio.currentTime = l.t; if (audio.paused) audio.play().catch(() => {}); });
+    box.appendChild(d);
+    return d;
+  });
+
+  let active = -1;
+  function place() {
+    const el = els[Math.max(active, 0)];
+    if (!el) return;
+    box.style.transform = `translateY(${panel.clientHeight / 2 - (el.offsetTop + el.offsetHeight / 2)}px)`;
+  }
+  function syncLyrics() {
+    const t = audio.currentTime;
+    let i = 0;
+    for (let k = 0; k < lyrics.length; k++) { if (lyrics[k].t <= t) i = k; else break; }
+    if (i === active) return;
+    if (els[active]) els[active].classList.remove('on');
+    active = i;
+    els[active].classList.add('on');
+    place();
+  }
+  syncLyrics();
+
+  $('lyr-btn').addEventListener('click', function () {
+    const open = panel.classList.toggle('open');
+    this.classList.toggle('active', open);
+    if (open) place();
+  });
+  addEventListener('resize', place);
+
+  /* ─────────── enter ─────────── */
+  $('enter').addEventListener('click', () => {
+    $('enter').classList.add('gone');
+    document.body.classList.add('entered');
+    audio.play().catch(() => {});
+    setTimeout(() => $('enter').remove(), 800);
+  });
+</script>
+</body>
+</html>
